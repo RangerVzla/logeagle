@@ -199,11 +199,46 @@ fallo se devuelve y se anota —nunca se traga— y las demás anclas siguen.
 
 ## Estado
 
+### Hecho
+
 - [x] Inventario de lo existente y de lo que falta
-- [ ] Módulo `logeagle-audit` con los doce símbolos
-- [ ] Indicador `logeagle` y cambio de los `cfg` de auditoría
-- [ ] Flujo protegido y retención propia
-- [x] Encadenamiento criptográfico
+- [x] Módulo `logeagle-audit`: cola, cadena de integridad, firma y anclaje
+- [x] Encadenamiento criptográfico SHA-256 persistido
 - [x] Firma, con respaldo de fichero y de token PKCS#11
 - [x] Anclaje externo: repositorio, correo y sello RFC 3161
-- [ ] Registro de consultas y exportaciones
+- [x] 18 pruebas; compila con y sin `--features pkcs11`
+
+### Pendiente
+
+**P1 — Integración con el arranque.** Es lo que falta para que todo lo anterior
+deje de ser una biblioteca aislada y empiece a registrar de verdad:
+
+- Declarar el indicador `logeagle` en el `Cargo.toml` raíz.
+- Implementar `AuditPublisher` sobre el módulo nuevo y registrarlo en
+  `src/core/src/bootstrap.rs`, hoy tras `#[cfg(feature = "enterprise")]`.
+- Sustituir ese `cfg` por `any(feature = "enterprise", feature = "logeagle")`
+  **sólo en los puntos de auditoría** (~15 ficheros, uno o dos usos cada uno).
+- Tarea de fondo que vacíe la cola, encadene el bloque, lo firme y lo escriba.
+
+**P2 — Flujo protegido.** Retención propia para `_logeagle_audit` y bloqueo del
+borrado desde la interfaz. Sin esto, el auditado puede borrar su rastro.
+
+**P3 — Registro de consultas y exportaciones.** Qué SQL se ejecutó, sobre qué
+rango y cuántos registros devolvió. En un SIEM, *quién miró los datos* es tan
+auditable como quién los cambió, y hoy no está instrumentado.
+
+**P4 — Trabajo periódico de anclaje.** Diario: toma el último eslabón, lo ancla
+en las anclas configuradas y guarda las constancias.
+
+**P5 — Herramienta de verificación.** Un subcomando que recorra la cadena, valide
+las firmas y contraste con los anclajes externos. Hoy la verificación existe como
+función, pero no hay forma de lanzarla desde fuera.
+
+### Decidido y no pendiente
+
+- **vTPM descartado** para firmar: su estado es un fichero en el almacenamiento
+  del nodo Proxmox, así que cae con el mismo acceso que una clave en disco. El
+  token USB sí aporta, al coste de atar la máquina virtual a un nodo físico
+  (el paso del USB impide la migración en vivo).
+- **WORM aplazado** hasta que se decida el almacenamiento: necesita objetos con
+  bloqueo (MinIO o S3) o volcado a la biblioteca LTO-9.
