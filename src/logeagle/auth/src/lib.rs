@@ -21,5 +21,9 @@
 //! aquí— es el conector que pregunta al directorio si la contraseña es correcta.
 
 pub mod ldap;
+pub mod reserva;
+pub mod roles;
 
-pub use ldap::{ConfigLdap, Identidad, ModoEnlace};
+pub use ldap::{ConfigLdap, FalloLdap, Identidad, ModoEnlace};
+pub use roles::{ErrorMapa, MapaRoles, RolInterno};
+pub use reserva::{ConfigReserva, Decision, decidir};

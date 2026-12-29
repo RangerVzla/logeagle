@@ -11,7 +11,7 @@
 //! 2. **La contraseña no se guarda nunca.** Se usa para el enlace con el
 //!    directorio y se descarta. No se cachea ni se replica a la base local.
 
-use std::collections::HashMap;
+use crate::roles::{MapaRoles, RolInterno};
 
 /// Cómo se construye el identificador con el que se intenta el enlace.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,11 +42,11 @@ pub struct ConfigLdap {
     pub atributo_correo: String,
     /// Atributo que contiene el nombre para mostrar.
     pub atributo_nombre: String,
-    /// Correspondencia de grupo del directorio a rol de la aplicación.
-    pub roles: HashMap<String, String>,
+    /// Correspondencia validada de grupo del directorio a rol interno.
+    pub roles: MapaRoles,
     /// Rol para quien se autentica pero no está en ningún grupo conocido.
     /// `None` significa que se le niega la entrada, que es lo prudente.
-    pub rol_por_defecto: Option<String>,
+    pub rol_por_defecto: Option<RolInterno>,
     /// Segundos de espera. Corto a propósito: un directorio que tarda es un
     /// directorio caído, y la reserva local debe entrar en juego pronto.
     pub espera_segundos: u64,
@@ -61,7 +61,7 @@ pub struct Identidad {
     pub correo: String,
     pub nombre: String,
     pub grupos: Vec<String>,
-    pub rol: String,
+    pub rol: RolInterno,
 }
 
 impl ConfigLdap {
@@ -92,8 +92,14 @@ impl ConfigLdap {
                 .unwrap_or_else(|_| "mail".into()),
             atributo_nombre: std::env::var("LOGEAGLE_LDAP_ATTR_NAME")
                 .unwrap_or_else(|_| "displayName".into()),
-            roles: parsear_roles(&std::env::var("LOGEAGLE_LDAP_ROLE_MAP").unwrap_or_default()),
-            rol_por_defecto: std::env::var("LOGEAGLE_LDAP_DEFAULT_ROLE").ok(),
+            roles: MapaRoles::analizar(
+                &std::env::var("LOGEAGLE_LDAP_ROLE_MAP").unwrap_or_default(),
+            )
+            .map_err(|e| log::error!("{e}"))
+            .unwrap_or_default(),
+            rol_por_defecto: std::env::var("LOGEAGLE_LDAP_DEFAULT_ROLE")
+                .ok()
+                .and_then(|r| RolInterno::reconocer(&r)),
             espera_segundos: std::env::var("LOGEAGLE_LDAP_TIMEOUT")
                 .ok()
                 .and_then(|s| s.parse().ok())
@@ -112,16 +118,9 @@ impl ConfigLdap {
         }
     }
 
-    /// Rol que corresponde a unos grupos. El primero que case manda, para que
-    /// el orden de la configuración sea la prioridad.
-    pub fn rol_de(&self, grupos: &[String]) -> Option<String> {
-        for g in grupos {
-            let corto = nombre_corto_grupo(g);
-            if let Some(r) = self.roles.get(&corto).or_else(|| self.roles.get(g)) {
-                return Some(r.clone());
-            }
-        }
-        self.rol_por_defecto.clone()
+    /// Rol que corresponde a unos grupos, según la correspondencia validada.
+    pub fn rol_de(&self, grupos: &[String]) -> Option<RolInterno> {
+        self.roles.rol_de(grupos, self.rol_por_defecto)
     }
 }
 
@@ -132,17 +131,6 @@ fn leer_secreto(var: &str) -> Option<String> {
     std::fs::read_to_string(ruta)
         .ok()
         .map(|s| s.trim().to_string())
-}
-
-/// `grupo1:rol1,grupo2:rol2`
-fn parsear_roles(s: &str) -> HashMap<String, String> {
-    s.split(',')
-        .filter_map(|par| {
-            let (g, r) = par.split_once(':')?;
-            let (g, r) = (g.trim(), r.trim());
-            (!g.is_empty() && !r.is_empty()).then(|| (g.to_string(), r.to_string()))
-        })
-        .collect()
 }
 
 /// De `CN=Sistemas,OU=Grupos,DC=cpasteur,DC=local` saca `Sistemas`.
@@ -294,7 +282,7 @@ mod tests {
             modo: ModoEnlace::Plantilla("uid={usuario},ou=personas,dc=ejemplo,dc=local".into()),
             atributo_correo: "mail".into(),
             atributo_nombre: "displayName".into(),
-            roles: parsear_roles("Sistemas:admin, Soporte:member"),
+            roles: MapaRoles::analizar("Sistemas:admin, Soporte:editor").unwrap(),
             rol_por_defecto: None,
             espera_segundos: 5,
             verificar_certificado: true,
@@ -319,13 +307,15 @@ mod tests {
     }
 
     #[test]
-    fn el_primer_grupo_que_casa_decide_el_rol() {
+    fn el_orden_de_la_configuracion_decide_el_rol() {
         let c = cfg_basica();
         let grupos = vec![
             "CN=Soporte,OU=Grupos,DC=ejemplo,DC=local".to_string(),
             "CN=Sistemas,OU=Grupos,DC=ejemplo,DC=local".to_string(),
         ];
-        assert_eq!(c.rol_de(&grupos), Some("member".into()));
+        // La configuración dice "Sistemas:admin, Soporte:editor": aunque el
+        // directorio devuelva Soporte primero, manda el orden de la política.
+        assert_eq!(c.rol_de(&grupos), Some(RolInterno::Admin));
     }
 
     #[test]
@@ -337,8 +327,11 @@ mod tests {
     #[test]
     fn el_rol_por_defecto_se_aplica_solo_si_esta_declarado() {
         let mut c = cfg_basica();
-        c.rol_por_defecto = Some("viewer".into());
-        assert_eq!(c.rol_de(&["CN=Otros,DC=x".to_string()]), Some("viewer".into()));
+        c.rol_por_defecto = Some(RolInterno::Viewer);
+        assert_eq!(
+            c.rol_de(&["CN=Otros,DC=x".to_string()]),
+            Some(RolInterno::Viewer)
+        );
     }
 
     #[tokio::test]
@@ -347,14 +340,6 @@ mod tests {
         let c = cfg_basica();
         assert_eq!(autenticar(&c, "ylaya", "").await.unwrap_err(), FalloLdap::Credenciales);
         assert_eq!(autenticar(&c, "", "x").await.unwrap_err(), FalloLdap::Credenciales);
-    }
-
-    #[test]
-    fn la_correspondencia_de_roles_tolera_espacios_y_entradas_sueltas() {
-        let m = parsear_roles(" A : admin , basura, B:member ,");
-        assert_eq!(m.get("A"), Some(&"admin".to_string()));
-        assert_eq!(m.get("B"), Some(&"member".to_string()));
-        assert_eq!(m.len(), 2, "lo que no tiene la forma grupo:rol se ignora");
     }
 
     #[test]

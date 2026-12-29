@@ -62,10 +62,75 @@ grupo, así que se compara también por nombre corto: nadie quiere escribir
 El secreto de la cuenta de servicio se lee preferentemente **de un fichero**, no
 de una variable de entorno: las variables se ven en `ps` y en los volcados.
 
+## Reserva cuando el directorio no responde
+
+La regla, que es de seguridad y no de comodidad:
+
+> **Se cae a credenciales locales cuando el directorio NO CONTESTA, nunca
+> cuando contesta que no.**
+
+La diferencia parece sutil y no lo es. Si el directorio responde «esa contraseña
+es incorrecta» y aun así probáramos la local, bastaría conocer una contraseña
+local antigua —de antes de que la cuenta pasara al dominio, o filtrada en su
+día— para entrar saltándose el directorio. La reserva dejaría de ser una red de
+seguridad y sería una puerta trasera.
+
+Hay un segundo riesgo que conviene tener presente: **un atacante puede tumbar el
+directorio a propósito** para forzar la caída a credenciales locales, que suelen
+ser más débiles y rotarse menos. Por eso:
+
+- La reserva no admite a cualquier cuenta local, **sólo a las declaradas**
+  (`LOGEAGLE_LOCAL_ACCOUNTS`), pensadas para el administrador de emergencia y
+  las cuentas de servicio.
+- **Cada uso de la reserva queda marcado** (`Decision::Local { por_reserva: true }`)
+  para que la auditoría lo registre: entrar por la reserva es, en sí mismo, un
+  hecho que alguien debería mirar.
+- Puede desactivarse (`LOGEAGLE_LDAP_FALLBACK=false`) para la postura estricta,
+  aunque viene activada: dejar el sistema inaccesible durante un corte de
+  directorio es peor que el riesgo que evita, siempre que el uso se audite.
+
+    LOGEAGLE_LOCAL_ACCOUNTS=root,admin-emergencia
+    LOGEAGLE_LDAP_FALLBACK=true
+
+## Correspondencia de grupos a roles internos
+
+Los roles que un grupo puede conceder son `admin`, `editor`, `viewer` y `user`.
+
+**`root` queda deliberadamente fuera**, igual que las cuentas de máquina
+(`service_account`, `sre_agent`). El motivo: quien administre el directorio
+podría concederse el control total del sistema que registra lo que hace.
+
+    LOGEAGLE_LDAP_ROLE_MAP=Sistemas:admin,Soporte:editor,Consultas:viewer
+
+**La prioridad la da el orden de la configuración**, no el orden en que el
+directorio devuelva los grupos, que es arbitrario. Quien escribe la política
+controla qué gana cuando alguien pertenece a varios grupos.
+
+### Por qué la correspondencia se valida y no se delega
+
+El núcleo convierte texto a rol con `UserRole::from_str`, y en la edición
+abierta ese conversor termina así:
+
+```rust
+#[cfg(not(feature = "enterprise"))]
+_ => Ok(UserRole::Admin),
+```
+
+**Cualquier cadena que no reconozca se convierte en administrador.** Si alguien
+escribiera `Sistemas:administrador` —con el rol mal escrito— todo ese grupo
+entraría como administrador del sistema: una errata concediendo privilegios
+máximos.
+
+Por eso `MapaRoles::analizar` valida contra una lista cerrada y **falla al
+arrancar** detallando cada entrada incorrecta, en vez de ignorarla en silencio o
+pasársela al conversor del núcleo y confiar en que acierte.
+
 ## Pendiente
 
-- [ ] Enganchar en `validate_user()`: si el usuario no existe en local o está
-      marcado como externo, preguntar al directorio.
+- [ ] Enganchar en `validate_user()`: llamar a `decidir()` y, según la decisión,
+      autenticar contra el directorio o seguir con la comprobación local.
+- [ ] Que la auditoría registre con severidad alta los accesos
+      `por_reserva: true`.
 - [ ] Alta automática en la primera entrada correcta, con el rol que diga el
       grupo, apoyándose en `sso_binding`.
 - [ ] Decidir contra qué directorio: el dominio `pasteur.local` o el Keycloak
