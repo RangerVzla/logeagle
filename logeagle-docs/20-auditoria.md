@@ -129,6 +129,63 @@ durante un compromiso activo. Y una cadena guardada sólo aquí se puede recalcu
 entera: **el anclaje externo del último eslabón** —a otra máquina, o a la
 biblioteca LTO-9— es lo que cierra ese hueco, y es más barato que cualquier token.
 
+## Anclaje externo
+
+Es la pieza que convierte la cadena en prueba, y la más barata de las tres
+protecciones. Una cadena guardada **sólo aquí** detecta una edición puntual,
+pero no una reescritura completa: quien tenga root puede rehacer todos los
+registros y recalcular la cadena entera, que quedará coherente consigo misma.
+Sacar el resumen de la máquina es lo que cierra ese hueco.
+
+Tres anclas, **todas opcionales y combinables**. Cada una se activa sola si su
+configuración está presente; ninguna excluye a las demás, y usar varias es lo
+razonable: son baratas y fallan por motivos distintos.
+
+### 1. Repositorio externo
+
+    LOGEAGLE_ANCHOR_GIT_PATH=/var/lib/logeagle/anclaje     # clon local
+    LOGEAGLE_ANCHOR_GIT_FILE=anclajes.txt                  # opcional
+    LOGEAGLE_ANCHOR_GIT_BRANCH=main                        # opcional
+    LOGEAGLE_ANCHOR_GIT_REMOTE=origin                      # opcional
+
+Añade una línea y la publica. El historial queda con las fechas del servidor
+remoto, que no se reescriben desde aquí sin credenciales distintas de las de
+este equipo. **Lo que ancla es el `push`**: hasta ese momento todo sigue siendo
+local y un atacante con root podría rehacerlo.
+
+### 2. Correo externo
+
+    LOGEAGLE_ANCHOR_MAIL_TO=auditoria@dominio-externo
+    LOGEAGLE_ANCHOR_MAIL_CMD=/usr/bin/mail                 # opcional
+
+La marca de tiempo la pone el servidor de destino y el mensaje queda en un buzón
+fuera de esta red. Se delega en un comando del sistema (`mail`, `msmtp`,
+`sendmail`) en vez de hablar SMTP: funciona con lo que ya haya configurado, sin
+dependencias nuevas ni otra credencial que guardar.
+
+### 3. Sello de tiempo RFC 3161
+
+    LOGEAGLE_ANCHOR_TSA_URL=https://freetsa.org/tsr
+    LOGEAGLE_ANCHOR_TSA_DIR=/var/lib/logeagle/sellos       # opcional
+
+El único de los tres que produce algo **verificable por cualquiera sin confiar
+en nosotros**: la autoridad firma la pareja (resumen, fecha). Es lo que se
+querría si el registro tiene que sostenerse ante alguien externo.
+
+La petición (`TimeStampReq`) se arma a mano en DER: la estructura es pequeña y
+fija, así que no hace falta ni una biblioteca ASN.1 ni depender del binario
+`openssl` en ejecución. **Validado**: `openssl ts -query -in … -text` la
+interpreta correctamente (versión 1, SHA-256, resumen íntegro, `certReq: yes`).
+La respuesta se guarda tal cual; verificarla es trabajo de `openssl ts -verify`,
+que es justo lo que haría un tercero.
+
+### Qué pasa cuando una falla
+
+**Un fallo al anclar no detiene la auditoría.** Es lo contrario de la firma: si
+un token declarado no responde, el arranque falla; aquí degradar es correcto,
+porque un servicio externo caído no puede dejar al sistema sin registrar. El
+fallo se devuelve y se anota —nunca se traga— y las demás anclas siguen.
+
 ## Qué se audita
 
 | Evento | Origen |
@@ -148,5 +205,5 @@ biblioteca LTO-9— es lo que cierra ese hueco, y es más barato que cualquier t
 - [ ] Flujo protegido y retención propia
 - [x] Encadenamiento criptográfico
 - [x] Firma, con respaldo de fichero y de token PKCS#11
-- [ ] Anclaje externo del último eslabón
+- [x] Anclaje externo: repositorio, correo y sello RFC 3161
 - [ ] Registro de consultas y exportaciones

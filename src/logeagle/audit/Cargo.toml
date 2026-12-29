@@ -16,6 +16,7 @@ hex = { workspace = true }
 rand = { workspace = true }
 cryptoki = { version = "0.10", optional = true }
 parking_lot = { workspace = true }
+reqwest = { workspace = true, features = ["blocking"] }
 log = { workspace = true }
 
 [dev-dependencies]

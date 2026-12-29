@@ -21,9 +21,11 @@
 //! petición que se está auditando, y la cadena de integridad.
 
 pub mod auditor;
+pub mod anchor;
 pub mod chain;
 pub mod sign;
 
+pub use anchor::{Ancla, Anclas, Constancia};
 pub use sign::{ConfigPkcs11, Firma, Firmante, FirmanteFichero, firmante_por_configuracion};
 pub use auditor::{
     AUDIT_STREAM, AuditMessage, AuditTarget, Protocol, ResponseMeta, enqueue, redacted_state,
