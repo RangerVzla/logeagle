@@ -253,6 +253,7 @@ transform.workspace = true
 [workspace]
 members = [
     "src/logeagle/audit",
+    "src/logeagle/auth",
     "src/api/http",
     "src/api/grpc",
     "src/api/ingest",
