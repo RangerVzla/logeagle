@@ -210,22 +210,30 @@ fallo se devuelve y se anota —nunca se traga— y las demás anclas siguen.
 
 ### Pendiente
 
-**P1 — Integración con el arranque.** Es lo que falta para que todo lo anterior
-deje de ser una biblioteca aislada y empiece a registrar de verdad:
+**P1 — Integración.** Hecha, y por una vía más barata que la prevista.
 
-- Declarar el indicador `logeagle` en el `Cargo.toml` raíz.
-- Implementar `AuditPublisher` sobre el módulo nuevo y registrarlo en
-  `src/core/src/bootstrap.rs`, hoy tras `#[cfg(feature = "enterprise")]`.
-- Sustituir ese `cfg` por `any(feature = "enterprise", feature = "logeagle")`
-  **sólo en los puntos de auditoría** (~15 ficheros, uno o dos usos cada uno).
-- Tarea de fondo que vacíe la cola, encadene el bloque, lo firme y lo escriba.
+La idea inicial era activar las 24 llamadas de auditoría del núcleo cambiando
+sus `cfg`. Al medirlo resultaron estar repartidas por **41 ficheros**, no quince:
+demasiada superficie tocada para algo que hay que rehacer en cada integración
+con el upstream.
+
+La vía buena apareció al mirar el router: `audit_middleware` **ya está duplicada
+por `cfg`**, y la rama `not(feature = "enterprise")` es un paso directo que no
+audita nada. Sustituirla cuesta **una función en un fichero**, y de paso captura
+algo que las 24 llamadas no cubren: **qué consultas se ejecutaron**.
+
+- [x] Indicador `logeagle` declarado y propagado
+- [x] Capa `logeagle_audit::http::capa_auditoria` enganchada en el router
+- [x] Compila con y sin el indicador
+- [ ] Tarea de fondo que vacíe la cola, encadene el bloque, lo firme y lo escriba
 
 **P2 — Flujo protegido.** Retención propia para `_logeagle_audit` y bloqueo del
 borrado desde la interfaz. Sin esto, el auditado puede borrar su rastro.
 
-**P3 — Registro de consultas y exportaciones.** Qué SQL se ejecutó, sobre qué
-rango y cuántos registros devolvió. En un SIEM, *quién miró los datos* es tan
-auditable como quién los cambió, y hoy no está instrumentado.
+**P3 — Registro de consultas.** Hecho en la misma capa: el cuerpo de las rutas
+de búsqueda se conserva (recortado a 8 KB y con los campos sensibles ocultos),
+así queda constancia del SQL ejecutado. Falta anotar cuántos registros devolvió
+cada consulta, que es lo que distingue una comprobación de una extracción masiva.
 
 **P4 — Trabajo periódico de anclaje.** Diario: toma el último eslabón, lo ancla
 en las anclas configuradas y guarda las constancias.

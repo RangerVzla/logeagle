@@ -9,6 +9,8 @@ publish = false
 path = "src/lib.rs"
 
 [features]
+# Auditoría propia: capa de router que registra peticiones y consultas.
+logeagle = ["dep:logeagle-audit"]
 default = []
 enterprise = [
     "dep:audit",
@@ -43,6 +45,7 @@ cpu-profiling = ["openobserve-api-management/cpu-profiling"]
 profiling = ["cpu-profiling", "openobserve-api-management/profiling"]
 
 [dependencies]
+logeagle-audit = { path = "../../logeagle/audit", features = ["http"], optional = true }
 common.workspace = true
 audit = { workspace = true, optional = true }
 db.workspace = true

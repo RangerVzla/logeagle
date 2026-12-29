@@ -1571,9 +1571,23 @@ fn route_object(
     audit_marks::request_object(path, route, authz, stream_type.as_deref())
 }
 
-#[cfg(not(feature = "enterprise"))]
+#[cfg(all(not(feature = "enterprise"), not(feature = "logeagle")))]
 pub async fn audit_middleware(request: Request, next: Next) -> Response {
     let mut response = next.run(request).await;
+    response.headers_mut().remove(ERROR_HEADER);
+    response
+}
+
+/// Auditoría propia. Ocupa el hueco que la edición abierta deja vacío: aquí no
+/// se audita nada salvo que se compile con la opción `logeagle`.
+///
+/// Se engancha en esta única función a propósito. El núcleo trae 24 llamadas de
+/// auditoría ya escritas, pero viven dentro de bloques `cfg(enterprise)`
+/// repartidos por 41 ficheros; activarlas obligaría a tocar los 41, y cada línea
+/// tocada fuera de `src/logeagle/` se paga en cada integración con el upstream.
+#[cfg(all(not(feature = "enterprise"), feature = "logeagle"))]
+pub async fn audit_middleware(request: Request, next: Next) -> Response {
+    let mut response = logeagle_audit::http::capa_auditoria(request, next).await;
     response.headers_mut().remove(ERROR_HEADER);
     response
 }

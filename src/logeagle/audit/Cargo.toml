@@ -17,6 +17,7 @@ rand = { workspace = true }
 cryptoki = { version = "0.10", optional = true }
 parking_lot = { workspace = true }
 reqwest = { workspace = true, features = ["blocking"] }
+axum = { workspace = true, optional = true }
 log = { workspace = true }
 
 [dev-dependencies]
@@ -27,3 +28,5 @@ default = []
 # Firma dentro de un token USB (YubiKey, Nitrokey, SmartCard-HSM).
 # Va aparte para que el binario normal no arrastre la dependencia.
 pkcs11 = ["dep:cryptoki"]
+# Capa de auditoría para el router HTTP.
+http = ["dep:axum"]

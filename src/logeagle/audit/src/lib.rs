@@ -23,6 +23,8 @@
 pub mod auditor;
 pub mod anchor;
 pub mod chain;
+#[cfg(feature = "http")]
+pub mod http;
 pub mod sign;
 
 pub use anchor::{Ancla, Anclas, Constancia};

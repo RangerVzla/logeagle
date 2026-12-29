@@ -23,6 +23,10 @@ publish = false
 
 [features]
 default = []
+logeagle = [
+    "openobserve-api-http/logeagle",
+]
+
 enterprise = [
     "audit/enterprise",
     "openobserve-api-http/enterprise",

@@ -6801,6 +6801,7 @@ name = "logeagle-audit"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "axum",
  "config",
  "cryptoki",
  "hex",
@@ -8160,6 +8161,7 @@ dependencies = [
  "ingestion-common",
  "jsonschema 0.38.1",
  "log",
+ "logeagle-audit",
  "o2_dex",
  "o2_enterprise",
  "o2_openfga",
