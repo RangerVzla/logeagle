@@ -9,6 +9,8 @@ publish = false
 path = "src/lib.rs"
 
 [features]
+# Autenticación contra el directorio con reserva local.
+logeagle = ["dep:logeagle-auth"]
 default = []
 enterprise = [
     "audit/enterprise",
@@ -30,6 +32,7 @@ cloud = [
 ]
 
 [dependencies]
+logeagle-auth = { path = "../../logeagle/auth", optional = true }
 anyhow.workspace = true
 audit = { workspace = true, optional = true }
 axum.workspace = true

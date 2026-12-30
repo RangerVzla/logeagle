@@ -127,10 +127,14 @@ pasársela al conversor del núcleo y confiar en que acierte.
 
 ## Pendiente
 
-- [ ] Enganchar en `validate_user()`: llamar a `decidir()` y, según la decisión,
-      autenticar contra el directorio o seguir con la comprobación local.
-- [ ] Que la auditoría registre con severidad alta los accesos
-      `por_reserva: true`.
+- [x] Enganchado en `validate_user()`: el directorio decide primero y, si la
+      decisión es comprobar la cuenta local, sigue el camino de siempre. La
+      configuración se lee una sola vez (`OnceLock`): consultar el entorno en
+      cada intento de acceso sería trabajo inútil en el camino más caliente.
+- [x] Los accesos por reserva y los rechazos emiten su propio evento auditable,
+      con el motivo escrito. Una racha de rechazos contra cuentas distintas es
+      la firma de un ataque por fuerza bruta, que es justo lo que este sistema
+      existe para ver.
 - [ ] Alta automática en la primera entrada correcta, con el rol que diga el
       grupo, apoyándose en `sso_binding`.
 - [ ] Decidir contra qué directorio: el dominio `pasteur.local` o el Keycloak

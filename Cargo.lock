@@ -6918,6 +6918,7 @@ dependencies = [
  "anyhow",
  "ldap3",
  "log",
+ "logeagle-audit",
  "tokio",
 ]
 
@@ -8186,6 +8187,7 @@ dependencies = [
  "infra",
  "jsonwebtoken",
  "log",
+ "logeagle-auth",
  "o2_dex",
  "o2_enterprise",
  "o2_openfga",

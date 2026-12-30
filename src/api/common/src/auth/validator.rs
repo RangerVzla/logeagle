@@ -1230,10 +1230,74 @@ pub async fn credential_holder(
     matches.then_some(id)
 }
 
+
+/// Consulta al directorio corporativo antes de mirar la base local.
+///
+/// Devuelve `None` cuando hay que seguir con la comprobación local: o no hay
+/// directorio configurado, o es una cuenta declarada local, o el directorio no
+/// respondió y entra en juego la reserva.
+#[cfg(feature = "logeagle")]
+async fn logeagle_decide(
+    user_id: &str,
+    user_password: &str,
+) -> Option<Result<TokenValidationResponse, AuthError>> {
+    use std::{str::FromStr, sync::OnceLock};
+
+    use logeagle_auth::{ConfigLdap, ConfigReserva, Decision, decidir};
+
+    // Se lee una vez: consultar el entorno en cada intento de acceso sería
+    // trabajo inútil en el camino más caliente del sistema.
+    static DIRECTORIO: OnceLock<Option<ConfigLdap>> = OnceLock::new();
+    static RESERVA: OnceLock<ConfigReserva> = OnceLock::new();
+
+    let cfg = DIRECTORIO.get_or_init(ConfigLdap::desde_entorno).as_ref()?;
+    let reserva = RESERVA.get_or_init(ConfigReserva::desde_entorno);
+
+    match decidir(Some(cfg), reserva, user_id, user_password).await {
+        Decision::Directorio(identidad) => {
+            // El rol ya viene validado contra la lista cerrada de roles
+            // asignables, así que esta conversión no puede derivar en un
+            // privilegio no previsto.
+            let rol = UserRole::from_str(identidad.rol.como_texto()).ok();
+            Some(Ok(TokenValidationResponse {
+                is_valid: true,
+                user_email: identidad.correo.clone(),
+                user_name: identidad.nombre.clone(),
+                family_name: String::new(),
+                given_name: identidad.nombre.clone(),
+                is_internal_user: false,
+                user_role: rol,
+            }))
+        }
+        Decision::Local { por_reserva } => {
+            if por_reserva {
+                logeagle_auth::registrar_uso_de_reserva(
+                    user_id,
+                    "el directorio no responde",
+                    None,
+                )
+                .await;
+            }
+            None
+        }
+        Decision::Rechazar(motivo) => {
+            logeagle_auth::registrar_rechazo(user_id, &motivo, None).await;
+            Some(Err(AuthError::Unauthorized(motivo)))
+        }
+    }
+}
+
 pub async fn validate_user(
     user_id: &str,
     user_password: &str,
 ) -> Result<TokenValidationResponse, AuthError> {
+    // El directorio decide primero. Si no hay directorio configurado, o si la
+    // decisión es comprobar la cuenta local, se sigue por el camino de siempre.
+    #[cfg(feature = "logeagle")]
+    if let Some(resuelto) = logeagle_decide(user_id, user_password).await {
+        return resuelto;
+    }
+
     let db_user = db::user::get_user_record(user_id)
         .await
         .map(|user| DBUser::from(&user));

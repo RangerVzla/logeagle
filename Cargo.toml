@@ -25,6 +25,7 @@ publish = false
 default = []
 logeagle = [
     "openobserve-api-http/logeagle",
+    "openobserve-api-common/logeagle",
 ]
 
 enterprise = [

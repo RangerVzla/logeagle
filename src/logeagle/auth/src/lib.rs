@@ -20,10 +20,12 @@
 //! identidad externa con una cuenta existente. Lo que falta —y es lo que hay
 //! aquí— es el conector que pregunta al directorio si la contraseña es correcta.
 
+pub mod evento;
 pub mod ldap;
 pub mod reserva;
 pub mod roles;
 
 pub use ldap::{ConfigLdap, FalloLdap, Identidad, ModoEnlace};
+pub use evento::{registrar_rechazo, registrar_uso_de_reserva};
 pub use roles::{ErrorMapa, MapaRoles, RolInterno};
 pub use reserva::{ConfigReserva, Decision, decidir};
