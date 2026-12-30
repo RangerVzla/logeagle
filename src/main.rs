@@ -245,6 +245,30 @@ async fn run() -> Result<(), anyhow::Error> {
                 tokio::spawn(openobserve_core::mcp_oauth::keys::preload());
             }
 
+            // Auditoría propia: vacía su cola a fichero, encadenada y firmada.
+            // Va a fichero y no a un flujo del propio motor a propósito: si el
+            // registro de lo que hace el sistema viviera dentro del sistema,
+            // quien lo manipulara se llevaría por delante su propio rastro.
+            #[cfg(feature = "logeagle")]
+            {
+                let dir = std::path::Path::new(&get_config().common.data_dir).join("audit");
+                let clave = dir.join("firma.key");
+                match logeagle_audit::sign::firmante_por_configuracion(&clave.to_string_lossy())
+                    .and_then(|f| {
+                        logeagle_audit::Publicador::nuevo(&dir, std::sync::Arc::from(f))
+                    }) {
+                    Ok(publicador) => {
+                        log::info!("auditoría de logeagle activa en {}", dir.display());
+                        tokio::spawn(publicador.correr(None));
+                    }
+                    // Sin auditoría el sistema arranca igual, pero que quede
+                    // dicho a gritos: nadie debe creer que está auditando.
+                    Err(e) => log::error!(
+                        "AUDITORÍA DESACTIVADA: no se pudo iniciar el publicador: {e}"
+                    ),
+                }
+            }
+
             // The MCP registry retains tool schemas for the process lifetime.
             if get_config().common.mcp_enabled {
                 let api = openapi::ApiDoc::openapi();

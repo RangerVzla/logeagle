@@ -76,6 +76,13 @@ pub struct AuditMessage {
 static COLA: Mutex<Option<VecDeque<AuditMessage>>> = Mutex::new(None);
 static DESCARTADOS: Mutex<u64> = Mutex::new(0);
 
+/// La cola es un estático compartido y `cargo test` ejecuta las pruebas en
+/// paralelo dentro del mismo proceso: dos que la drenen a la vez se roban los
+/// mensajes y fallan de forma intermitente. Las pruebas que la tocan toman este
+/// candado para turnarse.
+#[cfg(test)]
+pub(crate) static CANDADO_COLA: Mutex<()> = Mutex::new(());
+
 /// Encola un registro sin esperar a que se escriba.
 pub async fn enqueue(message: AuditMessage) {
     let mut cola = COLA.lock();
@@ -155,6 +162,8 @@ mod tests {
 
     #[tokio::test]
     async fn la_cola_descarta_lo_viejo_y_cuenta_la_perdida() {
+        let _turno = CANDADO_COLA.lock();
+        let _ = drain();
         for i in 0..(COLA_MAX + 5) {
             enqueue(AuditMessage {
                 user_email: format!("u{i}@x"),

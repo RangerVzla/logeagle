@@ -8084,6 +8084,7 @@ dependencies = [
  "itertools 0.14.0",
  "lettre",
  "log",
+ "logeagle-audit",
  "maxminddb",
  "md5",
  "memchr",

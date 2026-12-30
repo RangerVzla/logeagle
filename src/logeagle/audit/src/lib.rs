@@ -23,10 +23,12 @@
 pub mod auditor;
 pub mod anchor;
 pub mod chain;
+pub mod publicador;
 #[cfg(feature = "http")]
 pub mod http;
 pub mod sign;
 
+pub use publicador::{Publicador, dia_de_hoy};
 pub use anchor::{Ancla, Anclas, Constancia};
 pub use sign::{ConfigPkcs11, Firma, Firmante, FirmanteFichero, firmante_por_configuracion};
 pub use auditor::{

@@ -24,6 +24,7 @@ publish = false
 [features]
 default = []
 logeagle = [
+    "dep:logeagle-audit",
     "openobserve-api-http/logeagle",
     "openobserve-api-common/logeagle",
 ]
@@ -91,6 +92,7 @@ strip = false
 ignored = ["prettytable-rs"]
 
 [dependencies]
+logeagle-audit = { path = "src/logeagle/audit", optional = true }
 axum.workspace = true
 axum-extra.workspace = true
 axum-server.workspace = true

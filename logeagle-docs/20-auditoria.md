@@ -225,7 +225,38 @@ algo que las 24 llamadas no cubren: **qué consultas se ejecutaron**.
 - [x] Indicador `logeagle` declarado y propagado
 - [x] Capa `logeagle_audit::http::capa_auditoria` enganchada en el router
 - [x] Compila con y sin el indicador
-- [ ] Tarea de fondo que vacíe la cola, encadene el bloque, lo firme y lo escriba
+- [x] Tarea de fondo que vacía la cola, encadena el bloque, lo firma y lo escribe
+
+### Dónde acaba la auditoría, y por qué
+
+**A fichero, no a un flujo del propio motor.** Sería natural que la auditoría
+acabara en un flujo más, consultable desde la interfaz. El problema es de quién
+depende: si el registro de lo que hace el sistema vive dentro del sistema, quien
+lo manipule se lleva por delante también su propio rastro, y un fallo del motor
+deja de auditar justo cuando más interesa saber qué pasó.
+
+Escribir a fichero desacopla las dos cosas. El fichero es la fuente, su cadena
+lo protege, y de ahí lo recoge el mismo recolector que ya lleva el resto de
+registros al motor. Si el motor cae, la auditoría sigue.
+
+    <ZO_DATA_DIR>/audit/
+    ├── auditoria-AAAAMMDD.ndjson   un registro por línea; al cierre de cada
+    │                               bloque, una línea con el eslabón y su firma
+    ├── cadena.json                 último eslabón, para continuar tras reiniciar
+    └── firma.key                   clave del respaldo de fichero (0600)
+
+Cuatro detalles deliberados:
+
+- **Si no hay nada pendiente no se escribe ni se encadena.** Un eslabón vacío
+  cada diez segundos llenaría la cadena de ruido sin aportar nada.
+- **El desbordamiento de la cola se escribe en el propio fichero**, con el
+  número de registros perdidos. Un vacío mudo es indistinguible de que no
+  pasara nada.
+- **`sync_all()` antes de dar el bloque por escrito**: un corte de corriente no
+  puede dejar la cadena apuntando a un contenido que nunca llegó al disco.
+- **Si el publicador no arranca, el arranque lo grita** (`AUDITORÍA
+  DESACTIVADA`) en vez de seguir en silencio. Nadie debe creer que está
+  auditando cuando no lo está.
 
 **P2 — Flujo protegido.** Retención propia para `_logeagle_audit` y bloqueo del
 borrado desde la interfaz. Sin esto, el auditado puede borrar su rastro.
