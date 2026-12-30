@@ -98,6 +98,13 @@ impl FirmanteFichero {
     }
 
     fn escribir_protegida(ruta: &str, semilla: &[u8; 32]) -> Result<(), anyhow::Error> {
+        // El directorio puede no existir todavía: la clave se crea en el primer
+        // arranque, antes de que nadie haya tenido ocasión de prepararlo.
+        if let Some(padre) = std::path::Path::new(ruta).parent() {
+            if !padre.as_os_str().is_empty() {
+                std::fs::create_dir_all(padre)?;
+            }
+        }
         std::fs::write(ruta, semilla)?;
         #[cfg(unix)]
         {
@@ -322,6 +329,22 @@ mod tests {
             .join(format!("logeagle-{nombre}-{:?}", std::thread::current().id()))
             .to_string_lossy()
             .into_owned()
+    }
+
+    #[test]
+    fn la_clave_se_crea_aunque_su_directorio_no_exista() {
+        // Pasó en el primer arranque real: el firmante se construye antes de
+        // que el publicador cree el directorio de auditoría.
+        let d = std::env::temp_dir().join(format!(
+            "logeagle-sindir-{:?}",
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&d);
+        let r = d.join("sub").join("firma.key");
+        let f = FirmanteFichero::abrir(r.to_string_lossy().to_string());
+        assert!(f.is_ok(), "debe crear el directorio: {:?}", f.err());
+        assert!(r.exists());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

@@ -55,6 +55,10 @@ fn es_ruido(ruta: &str) -> bool {
 /// Nunca falla la petición por un problema de auditoría: lo que se audita no
 /// puede romperse porque el registro no se pueda escribir.
 pub async fn capa_auditoria(request: Request, next: Next) -> Response {
+    // Enciende el publicador en el primer paso por aquí: así queda en el
+    // runtime que atiende las peticiones, que vive lo que vive el proceso.
+    crate::publicador::asegurar_arrancado();
+
     let inicio = Instant::now();
     let metodo = request.method().clone();
     let ruta = request.uri().path().to_string();

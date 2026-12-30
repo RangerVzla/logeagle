@@ -66,6 +66,7 @@ impl Publicador {
     pub fn publicar_una_vez(&mut self, dia: &str) -> Result<usize, anyhow::Error> {
         let (mensajes, perdidos) = drain();
         if mensajes.is_empty() && perdidos == 0 {
+            log::debug!("auditoría: nada pendiente que escribir");
             return Ok(0);
         }
 
@@ -132,6 +133,39 @@ impl Publicador {
             }
         }
     }
+}
+
+/// Arranca el publicador la primera vez que hace falta, y una sola vez.
+///
+/// **Por qué perezoso y no desde el arranque del servidor.** El inicio del
+/// proceso se reparte entre varios runtimes de tokio: el del hilo de trabajos
+/// termina con su fase y se lleva por delante lo que se haya lanzado dentro, y
+/// el punto del runtime principal donde colocarlo depende del rol con que
+/// arranque el nodo. Encenderlo desde la propia capa de auditoría lo deja
+/// siempre en el runtime que atiende las peticiones, que vive lo que vive el
+/// proceso, y no exige tocar el arranque del núcleo.
+pub fn asegurar_arrancado() {
+    use std::sync::OnceLock;
+    static ARRANCADO: OnceLock<()> = OnceLock::new();
+    ARRANCADO.get_or_init(|| {
+        let base = std::env::var("ZO_DATA_DIR").unwrap_or_else(|_| "./data".into());
+        let dir = Path::new(&base).join("audit");
+        let clave = dir.join("firma.key");
+        match crate::sign::firmante_por_configuracion(&clave.to_string_lossy())
+            .and_then(|f| Publicador::nuevo(&dir, Arc::from(f)))
+        {
+            Ok(p) => {
+                let intervalo = std::env::var("LOGEAGLE_AUDIT_INTERVAL")
+                    .ok()
+                    .and_then(|v| v.parse().ok());
+                log::info!("auditoría de logeagle activa en {}", dir.display());
+                tokio::spawn(p.correr(intervalo));
+            }
+            // Sin auditoría el sistema sigue, pero que quede dicho a gritos:
+            // nadie debe creer que está auditando cuando no lo está.
+            Err(e) => log::error!("AUDITORÍA DESACTIVADA: no se pudo iniciar el publicador: {e}"),
+        }
+    });
 }
 
 /// Fecha en formato AAAAMMDD a partir del reloj del sistema, sin dependencias
